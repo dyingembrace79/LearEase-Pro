@@ -14,6 +14,9 @@ const authRoutes = require("./routes/authroutes");
 
 app.use("/api/auth", authRoutes);
 
+const adminRoutes = require("./routes/adminRoutes");
+app.use("/api/admin", adminRoutes);
+
 
 app.get("/", (req, res) => {
   res.send("LearnEase Pro API running");
