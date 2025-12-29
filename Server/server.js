@@ -9,6 +9,7 @@ const app = express();
 connectDB();
 
 app.use(express.json());
+
 const authRoutes = require("./routes/authroutes");
 
 app.use("/api/auth", authRoutes);
