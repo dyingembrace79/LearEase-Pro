@@ -1,13 +1,24 @@
+require("dotenv").config();
 const express = require("express");
+const connectDB = require("./config/db");
+
+
 const app = express();
 
+// Connect to MongoDB
+connectDB();
+
 app.use(express.json());
+const authRoutes = require("./routes/authroutes");
+
+app.use("/api/auth", authRoutes);
+
 
 app.get("/", (req, res) => {
   res.send("LearnEase Pro API running");
 });
 
-const PORT = 5000;
+const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
