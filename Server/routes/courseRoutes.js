@@ -39,5 +39,30 @@ router.get("/", async (req, res) => {
   }
 });
 
+// Admin & Faculty: Update a course
+router.put("/:id", authorizeRoles(["admin", "faculty"]), async (req, res) => {
+  try {
+    const courseId = req.params.id;
+    const updates = req.body;
+
+    const course = await Course.findByIdAndUpdate(
+      courseId,
+      updates,
+      { new: true }
+    );
+
+    if (!course) {
+      return res.status(404).json({ message: "Course not found" });
+    }
+
+    res.status(200).json({
+      message: "Course updated successfully",
+      course
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 
 module.exports = router;
