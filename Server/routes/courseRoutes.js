@@ -29,5 +29,15 @@ router.post("/", authorizeRoles(["admin"]), async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 });
+// Public: View published courses
+router.get("/", async (req, res) => {
+  try {
+    const courses = await Course.find({ status: "published" });
+    res.status(200).json(courses);
+  } catch (error) {
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 
 module.exports = router;
