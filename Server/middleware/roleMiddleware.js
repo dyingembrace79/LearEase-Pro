@@ -1,4 +1,4 @@
-const User = require("../models/User");
+const User = require("../models/user");
 
 // Role-based authorization middleware
 const authorizeRoles = (roles) => {
