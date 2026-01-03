@@ -1,11 +1,13 @@
 const express = require("express");
 const router = express.Router();
 const User = require("../models/user");
+const bcrypt = require("bcryptjs");
+
 
 // Register user
 router.post("/register", async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, password} = req.body;
 
     // Basic validation
     if (!name || !email || !password) {
@@ -17,13 +19,15 @@ router.post("/register", async (req, res) => {
     if (existingUser) {
       return res.status(400).json({ message: "User already exists" });
     }
+    const hashedPassword = await bcrypt.hash(password, 10);
+
 
     // Create new user
     const user = new User({
       name,
       email,
-      password,
-      role
+      password: hashedPassword,
+      role: "learner" // Default role is learner
     });
 
     await user.save();
@@ -43,7 +47,7 @@ router.post("/register", async (req, res) => {
   }
 });
 
-// Login user
+// Login user (bcrypt)
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -59,8 +63,9 @@ router.post("/login", async (req, res) => {
       return res.status(400).json({ message: "Invalid email or password" });
     }
 
-    // Check password
-    if (user.password !== password) {
+    // Compare plaintext password to hashed password in DB
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
       return res.status(400).json({ message: "Invalid email or password" });
     }
 
@@ -74,9 +79,9 @@ router.post("/login", async (req, res) => {
         role: user.role
       }
     });
-
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
+    console.error("Login error:", error);
+    res.status(500).json({ message: "Server error" });
   }
 });
 

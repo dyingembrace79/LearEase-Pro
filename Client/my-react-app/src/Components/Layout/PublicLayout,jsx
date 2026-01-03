@@ -1,0 +1,16 @@
+import { Outlet } from "react-router-dom";
+import SiteNav from "./SiteNav";
+import SiteFooter from "./SiteFooter";
+import "./siteLayout.css";
+
+export default function PublicLayout() {
+  return (
+    <div className="site">
+      <SiteNav />
+      <main className="site__main">
+        <Outlet />
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}
