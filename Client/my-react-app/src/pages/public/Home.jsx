@@ -104,26 +104,75 @@ export default function Home({ onLoginClick, publicPage, onNavigate, courses })
 {publicPage === "courses" && (
   <section className="section">
     <div className="section__wrap">
-      <h2 className="section__title">Courses</h2>
-      <p className="section__subtitle">
-        Browse published courses. Login to request access.
-      </p>
+      <div className="catalogHeader">
+        <div>
+          <h2 className="section__title">Courses</h2>
+          <p className="section__subtitle">
+            Browse published courses. Login to request access.
+          </p>
+        </div>
+
+        <div className="catalogControls">
+          <input
+            className="catalogSearch"
+            placeholder="Search courses..."
+            onChange={(e) => onNavigate?.("courses") /* no-op; UI only */}
+          />
+          <button className="catalogLoginBtn" onClick={onLoginClick}>
+            Login
+          </button>
+        </div>
+      </div>
 
       {(!courses || courses.length === 0) ? (
-        <p style={{ marginTop: 16, color: "#6b7280" }}>No courses available yet.</p>
+        <div className="emptyState">
+          <div className="emptyState__title">No courses available yet</div>
+          <div className="emptyState__text">
+            Admins can create courses and publish them to show here.
+          </div>
+          <button className="emptyState__btn" onClick={onLoginClick}>
+            Login as Admin
+          </button>
+        </div>
       ) : (
         <div className="courseGrid">
-          {courses.map((c) => (
-            <div key={c._id} className="courseCard">
-              <div className="courseBadge">{c.status || "published"}</div>
-              <h3 className="courseTitle">{c.title}</h3>
-              <p className="courseDesc">{c.description}</p>
-              <p className="courseMeta">Instructor: {c.instructor}</p>
-              <button className="courseBtn" onClick={onLoginClick}>
-                Login to Request Access
-              </button>
-            </div>
-          ))}
+          {courses
+            // Public view should show published only (fallback: show all if status missing)
+            .filter((c) => !c.status || c.status === "published")
+            .map((c) => (
+              <div key={c._id} className="courseCard">
+                <div className="courseTop">
+                  <span className="courseBadge">
+                    {c.status ? c.status.toUpperCase() : "PUBLISHED"}
+                  </span>
+                  <span className="courseMetaSmall">
+                    {c.level || "Beginner"} • {c.category || "General"}
+                  </span>
+                </div>
+
+                <h3 className="courseTitle">{c.title}</h3>
+
+                <p className="courseDesc">
+                  {c.description || "No description provided."}
+                </p>
+
+                <div className="courseBottom">
+                  <div className="instructorBlock">
+                    <div className="avatar">
+                      {(c.instructor || "F").trim().charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <div className="instructorLabel">Instructor</div>
+                      <div className="instructorName">{c.instructor || "Faculty"}</div>
+                    </div>
+                  </div>
+
+                  <button className="courseBtn" onClick={onLoginClick}>
+                    Request Access
+                  </button>
+                </div>
+              </div>
+            ))}
         </div>
       )}
     </div>

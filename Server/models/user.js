@@ -24,5 +24,9 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+resetPasswordTokenHash: { type: String }
+resetPasswordExpires: { type: Date }
+
+
 module.exports = mongoose.models.User || mongoose.model("User", userSchema);
 

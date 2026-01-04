@@ -1,6 +1,7 @@
+// src/App.js
 import { useEffect, useState } from "react";
 import Home from "./pages/public/Home";
-
+import "./App.css";
 
 function App() {
   // -----------------------
@@ -8,13 +9,27 @@ function App() {
   // -----------------------
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
   const [message, setMessage] = useState("");
   const [user, setUser] = useState(null);
   const userId = user?._id || user?.id;
+
+  // Public auth flow
   const [showLogin, setShowLogin] = useState(false);
   const [publicPage, setPublicPage] = useState("home"); // home | courses | news | contact
 
+  // Auth modes
+  const [authMode, setAuthMode] = useState("login"); // login | signup | forgot | reset
 
+  // Signup fields
+  const [signupName, setSignupName] = useState("");
+  const [signupEmail, setSignupEmail] = useState("");
+  const [signupPassword, setSignupPassword] = useState("");
+
+  // Forgot/reset fields
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
 
   // -----------------------
   // Courses state
@@ -27,6 +42,38 @@ function App() {
   const [description, setDescription] = useState("");
   const [instructor, setInstructor] = useState("");
   const [status, setStatus] = useState("draft");
+
+  // -----------------------
+  // Access Requests (Admin/Faculty)
+  // -----------------------
+  const [accessRequests, setAccessRequests] = useState([]);
+  const [requestsMessage, setRequestsMessage] = useState("");
+
+  // -----------------------
+  // Helpers
+  // -----------------------
+  const resetLoginForm = () => {
+    setEmail("");
+    setPassword("");
+    setMessage("");
+    setAuthMode("login");
+
+    setForgotEmail("");
+    setResetToken("");
+    setNewPassword("");
+
+    setSignupName("");
+    setSignupEmail("");
+    setSignupPassword("");
+  };
+
+  const resetCourseForm = () => {
+    setEditingCourseId(null);
+    setTitle("");
+    setDescription("");
+    setInstructor("");
+    setStatus("draft");
+  };
 
   // -----------------------
   // API helpers
@@ -42,10 +89,112 @@ function App() {
     }
   };
 
-  // Load published courses on first load (public endpoint)
+  const requestCourseAccess = async (courseId) => {
+    if (!userId) {
+      alert("Please login first.");
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        `http://localhost:5000/api/courses/${courseId}/request-access`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            userid: userId
+          },
+          body: JSON.stringify({ note: "" })
+        }
+      );
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        alert(data?.message || "Failed to request access");
+        return;
+      }
+
+      alert("Access request submitted ✅");
+    } catch (err) {
+      console.error("Request access error:", err);
+      alert("Server error");
+    }
+  };
+
+  const fetchAccessRequests = async () => {
+    if (!userId) return;
+
+    try {
+      const res = await fetch(
+        "http://localhost:5000/api/courses/access-requests?status=pending",
+        { headers: { userid: userId } }
+      );
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setRequestsMessage(data?.message || "Failed to load requests");
+        setAccessRequests([]);
+        return;
+      }
+
+      setRequestsMessage("");
+      setAccessRequests(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Fetch access requests error:", err);
+      setRequestsMessage("Server error loading requests");
+      setAccessRequests([]);
+    }
+  };
+
+  const updateAccessRequest = async (requestId, newStatus) => {
+    if (!userId) return;
+
+    try {
+      const res = await fetch(
+        `http://localhost:5000/api/courses/access-requests/${requestId}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            userid: userId
+          },
+          body: JSON.stringify({ status: newStatus })
+        }
+      );
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        alert(data?.message || "Failed to update request");
+        return;
+      }
+
+      // Remove from UI (it’s no longer pending)
+      setAccessRequests((prev) => prev.filter((r) => r._id !== requestId));
+    } catch (err) {
+      console.error("Update request error:", err);
+      alert("Server error");
+    }
+  };
+
+  // -----------------------
+  // Effects
+  // -----------------------
   useEffect(() => {
     fetchCourses();
   }, []);
+
+  useEffect(() => {
+    if (user && (user.role === "admin" || user.role === "faculty")) {
+      fetchAccessRequests();
+    } else {
+      setAccessRequests([]);
+      setRequestsMessage("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   // -----------------------
   // Auth actions
@@ -65,7 +214,7 @@ function App() {
 
       if (!res.ok) {
         setMessage(data?.message || "Login failed");
-        setPassword(""); //clear password field
+        setPassword("");
         return;
       }
 
@@ -78,22 +227,113 @@ function App() {
     }
   };
 
+  const handleSignup = async (e) => {
+    e.preventDefault();
+    setMessage("");
+
+    try {
+      const res = await fetch("http://localhost:5000/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: signupName,
+          email: signupEmail,
+          password: signupPassword
+        })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setMessage(data?.message || "Registration failed");
+        return;
+      }
+
+      setMessage("Registration successful ✅ Please log in.");
+      setSignupName("");
+      setSignupEmail("");
+      setSignupPassword("");
+      setAuthMode("login");
+    } catch (err) {
+      console.error("Signup error:", err);
+      setMessage("Server error");
+    }
+  };
+
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setMessage("");
+
+    try {
+      const res = await fetch("http://localhost:5000/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: forgotEmail })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setMessage(data?.message || "Failed to request reset");
+        return;
+      }
+
+      // Demo behavior: backend returns a token
+      if (data.resetToken) {
+        setResetToken(data.resetToken);
+        setAuthMode("reset");
+        setMessage("Reset token generated (demo). Enter a new password.");
+      } else {
+        setMessage(data?.message || "If the email exists, reset instructions will be sent.");
+      }
+    } catch (err) {
+      console.error("Forgot password error:", err);
+      setMessage("Server error");
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setMessage("");
+
+    try {
+      const res = await fetch("http://localhost:5000/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: resetToken, newPassword })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setMessage(data?.message || "Reset failed");
+        return;
+      }
+
+      setMessage("Password reset ✅ Please log in.");
+      setNewPassword("");
+      setResetToken("");
+      setAuthMode("login");
+    } catch (err) {
+      console.error("Reset password error:", err);
+      setMessage("Server error");
+    }
+  };
+
   const handleLogout = () => {
     setUser(null);
-    setEmail("");
-    setPassword("");
-    setMessage("");
-    setEditingCourseId(null);
+    resetLoginForm();
+    resetCourseForm();
 
-    // Reset course form
-    setTitle("");
-    setDescription("");
-    setInstructor("");
-    setStatus("draft");
+    setAccessRequests([]);
+    setRequestsMessage("");
+
+    setShowLogin(false);
+    setPublicPage("home");
   };
 
   // -----------------------
-  // Admin CRUD actions
+  // Admin/Faculty CRUD actions
   // -----------------------
   const handleEditClick = (course) => {
     setEditingCourseId(course._id);
@@ -104,11 +344,7 @@ function App() {
   };
 
   const handleCancelEdit = () => {
-    setEditingCourseId(null);
-    setTitle("");
-    setDescription("");
-    setInstructor("");
-    setStatus("draft");
+    resetCourseForm();
   };
 
   const handleCreateOrUpdateCourse = async (e) => {
@@ -116,6 +352,12 @@ function App() {
 
     if (!userId) {
       alert("You must be logged in.");
+      return;
+    }
+
+    // Faculty cannot create — only update existing
+    if (user?.role === "faculty" && !editingCourseId) {
+      alert("Faculty can only edit existing courses. Click Edit on a course first.");
       return;
     }
 
@@ -130,7 +372,7 @@ function App() {
         method,
         headers: {
           "Content-Type": "application/json",
-          userid: userId // must match backend authenticateUser middleware
+          userid: userId
         },
         body: JSON.stringify({ title, description, instructor, status })
       });
@@ -142,7 +384,7 @@ function App() {
         return;
       }
 
-      handleCancelEdit();
+      resetCourseForm();
       await fetchCourses();
       alert(editingCourseId ? "Course updated" : "Course created");
     } catch (err) {
@@ -157,14 +399,18 @@ function App() {
       return;
     }
 
+    // Admin-only delete (UI also enforces this)
+    if (user?.role !== "admin") {
+      alert("Only admins can delete courses.");
+      return;
+    }
+
     if (!window.confirm("Are you sure you want to delete this course?")) return;
 
     try {
       const res = await fetch(`http://localhost:5000/api/courses/${courseId}`, {
         method: "DELETE",
-        headers: {
-          userid: userId // must match backend authenticateUser middleware
-        }
+        headers: { userid: userId }
       });
 
       const data = await res.json().catch(() => ({}));
@@ -183,174 +429,516 @@ function App() {
   };
 
   // -----------------------
-  // UI
+  // Public homepage flow
   // -----------------------
- 
- // -----------------------
-// Public homepage flow
-// -----------------------
+  if (!user && !showLogin) {
+    return (
+      <Home
+        publicPage={publicPage}
+        onNavigate={(page) => setPublicPage(page)}
+        onLoginClick={() => {
+          resetLoginForm();
+          setShowLogin(true);
+        }}
+        courses={courses}
+      />
+    );
+  }
 
-const resetLoginForm = () => {
-  setEmail("");
-  setPassword("");
-  setMessage("");
-};
-
-
-if (!user && !showLogin) {
-  return (
-    <Home
-      publicPage={publicPage}
-      onNavigate={(page) => setPublicPage(page)}
-      onLoginClick={() => {resetLoginForm();
-        setShowLogin(true);
-      }}
-      courses={courses}
-    />
-  );
-}
-
-
-if (!user && showLogin) {
-  return (
-    <div style={{ padding: "20px" }}>
-      <button onClick={() => {setShowLogin(false);
-      resetLoginForm();}} style={{ marginBottom: 12 }}>
-        ← Back to Home
-      </button>
-
-      <h1>LearnEase Pro</h1>
-
-      <form onSubmit={handleLogin}>
-        <h2>Login</h2>
-
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <br />
-        <br />
-
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        <br />
-        <br />
-
-        <button type="submit">Login</button>
-
-        {message && <p>{message}</p>}
-      </form>
-    </div>
-  );
-}
-
- 
- 
- return (
-  <div style={{ padding: "20px" }}>
-    <h1>LearnEase Pro</h1>
-
-    <div>
-      <h2>Welcome, {user.name}</h2>
-      <p>Role: {user.role}</p>
-      <button onClick={handleLogout}>Logout</button>
-
-      {user.role === "admin" && (
-        <div style={{ border: "1px solid #ccc", padding: "15px", margin: "20px 0" }}>
-          <h3>{editingCourseId ? "Edit Course" : "Admin Panel – Create Course"}</h3>
-
-          <form onSubmit={handleCreateOrUpdateCourse}>
-            <input
-              type="text"
-              placeholder="Course Title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-            />
-            <br />
-            <br />
-
-            <textarea
-              placeholder="Course Description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              required
-            />
-            <br />
-            <br />
-
-            <input
-              type="text"
-              placeholder="Instructor Name"
-              value={instructor}
-              onChange={(e) => setInstructor(e.target.value)}
-              required
-            />
-            <br />
-            <br />
-
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
-            </select>
-            <br />
-            <br />
-
-            <button type="submit">
-              {editingCourseId ? "Update Course" : "Create Course"}
+  // Auth screen
+  if (!user && showLogin) {
+    return (
+      <div className="authWrap">
+        <div className="authCard">
+          <div className="authTop">
+            <div className="brand">
+              LearnEase <span>Pro</span>
+            </div>
+            <button
+              className="btn btnSoft"
+              onClick={() => {
+                setShowLogin(false);
+                resetLoginForm();
+                setAuthMode("login");
+              }}
+              type="button"
+            >
+              ← Home
             </button>
+          </div>
 
-            {editingCourseId && (
-              <>
-                {" "}
-                <button type="button" onClick={handleCancelEdit}>
-                  Cancel
+          {/* LOGIN */}
+          {authMode === "login" && (
+            <form onSubmit={handleLogin}>
+              <h2 className="authTitle">Welcome back</h2>
+              <p className="authSub">Log in to access your dashboard.</p>
+
+              <input
+                className="field"
+                type="email"
+                placeholder="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+
+              <div style={{ height: 10 }} />
+
+              <input
+                className="field"
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+
+              <div style={{ height: 12 }} />
+
+              <button className="btn btnDark" type="submit" style={{ width: "100%" }}>
+                Login
+              </button>
+
+              <div className="authLinks">
+                <button
+                  className="linkBtn"
+                  type="button"
+                  onClick={() => {
+                    setMessage("");
+                    setAuthMode("signup");
+                  }}
+                >
+                  Create account
                 </button>
-              </>
-            )}
-          </form>
+                <button
+                  className="linkBtn"
+                  type="button"
+                  onClick={() => {
+                    setMessage("");
+                    setAuthMode("forgot");
+                  }}
+                >
+                  Forgot password?
+                </button>
+              </div>
+
+              {message && <div className="msg">{message}</div>}
+            </form>
+          )}
+
+          {/* SIGNUP */}
+          {authMode === "signup" && (
+            <form onSubmit={handleSignup}>
+              <h2 className="authTitle">Create your learner account</h2>
+              <p className="authSub">Registration is public for learners only.</p>
+
+              <input
+                className="field"
+                placeholder="Name"
+                value={signupName}
+                onChange={(e) => setSignupName(e.target.value)}
+                required
+              />
+
+              <div style={{ height: 10 }} />
+
+              <input
+                className="field"
+                type="email"
+                placeholder="Email"
+                value={signupEmail}
+                onChange={(e) => setSignupEmail(e.target.value)}
+                required
+              />
+
+              <div style={{ height: 10 }} />
+
+              <input
+                className="field"
+                type="password"
+                placeholder="Password"
+                value={signupPassword}
+                onChange={(e) => setSignupPassword(e.target.value)}
+                required
+              />
+
+              <div style={{ height: 12 }} />
+
+              <button className="btn btnPrimary" type="submit" style={{ width: "100%" }}>
+                Sign Up
+              </button>
+
+              <div className="authLinks">
+                <button
+                  className="linkBtn"
+                  type="button"
+                  onClick={() => {
+                    setMessage("");
+                    setAuthMode("login");
+                  }}
+                >
+                  Back to login
+                </button>
+              </div>
+
+              {message && <div className="msg">{message}</div>}
+            </form>
+          )}
+
+          {/* FORGOT */}
+          {authMode === "forgot" && (
+            <form onSubmit={handleForgotPassword}>
+              <h2 className="authTitle">Forgot password</h2>
+              <p className="authSub">Enter your email to generate a reset token (demo).</p>
+
+              <input
+                className="field"
+                type="email"
+                placeholder="Email"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                required
+              />
+
+              <div style={{ height: 12 }} />
+
+              <button className="btn btnDark" type="submit" style={{ width: "100%" }}>
+                Send Reset
+              </button>
+
+              <div className="authLinks">
+                <button
+                  className="linkBtn"
+                  type="button"
+                  onClick={() => {
+                    setMessage("");
+                    setAuthMode("login");
+                  }}
+                >
+                  Back to login
+                </button>
+              </div>
+
+              {message && <div className="msg">{message}</div>}
+            </form>
+          )}
+
+          {/* RESET */}
+          {authMode === "reset" && (
+            <form onSubmit={handleResetPassword}>
+              <h2 className="authTitle">Reset password</h2>
+              <p className="authSub">Paste the token and set a new password.</p>
+
+              <input
+                className="field"
+                placeholder="Reset token"
+                value={resetToken}
+                onChange={(e) => setResetToken(e.target.value)}
+                required
+              />
+
+              <div style={{ height: 10 }} />
+
+              <input
+                className="field"
+                type="password"
+                placeholder="New password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+              />
+
+              <div style={{ height: 12 }} />
+
+              <button className="btn btnPrimary" type="submit" style={{ width: "100%" }}>
+                Reset Password
+              </button>
+
+              <div className="authLinks">
+                <button
+                  className="linkBtn"
+                  type="button"
+                  onClick={() => {
+                    setMessage("");
+                    setAuthMode("login");
+                  }}
+                >
+                  Back to login
+                </button>
+              </div>
+
+              {message && <div className="msg">{message}</div>}
+            </form>
+          )}
         </div>
-      )}
+      </div>
+    );
+  }
 
-      <h3>Available Courses</h3>
+  // -----------------------
+  // Logged-in UI
+  // -----------------------
+  if (!user) return null;
 
-      {courses.length === 0 ? (
-        <p>No courses available</p>
-      ) : (
-        <ul>
-          {courses.map((course) => (
-            <li key={course._id} style={{ marginBottom: "15px" }}>
-              <strong>{course.title}</strong>
-              <br />
-              {course.description}
-              <br />
-              <em>Instructor: {course.instructor}</em>
+  return (
+    <div className="appShell">
+      <div className="appTopbar">
+        <div className="appTopbar__wrap">
+          <div className="brand">
+            LearnEase <span>Pro</span>
+          </div>
 
-              {user.role === "admin" && (
-                <div style={{ marginTop: "8px" }}>
-                  <button type="button" onClick={() => handleEditClick(course)}>
-                    Edit
-                  </button>{" "}
-                  <button type="button" onClick={() => handleDeleteCourse(course._id)}>
-                    Delete
+          <div className="userPill">
+            <span>{user?.name}</span>
+            <span className="pillBadge">{user?.role}</span>
+            <button className="btn btnSoft" onClick={handleLogout} type="button">
+              Logout
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="pageWrap">
+        <div className="grid2">
+          {/* LEFT: Courses */}
+          <div className="card">
+            <div className="cardHead">
+              <div>
+                <h3 className="cardTitle">Courses</h3>
+                <p className="cardSub">Manage and browse published content.</p>
+              </div>
+
+              {(user.role === "admin" || user.role === "faculty") && (
+                <button className="btn btnSoft" type="button" onClick={fetchCourses}>
+                  Refresh Courses
+                </button>
+              )}
+            </div>
+
+            <div className="divider" />
+
+            {courses.length === 0 ? (
+              <p className="smallMuted">No courses available.</p>
+            ) : (
+              <div className="courseGridApp">
+                {courses.map((course) => (
+                  <div key={course._id} className="courseCardApp">
+                    <div className="courseCardApp__top">
+                      <span className="statusBadge">
+                        {(course.status || "published").toUpperCase()}
+                      </span>
+                      <span className="smallMuted">{course.instructor}</span>
+                    </div>
+
+                    <div className="courseTitleApp">{course.title}</div>
+                    <p className="courseDescApp">{course.description}</p>
+
+                    <div className="courseFooterApp">
+                      {(user.role === "admin" || user.role === "faculty") && (
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          <button
+                            className="btn btnSoft"
+                            type="button"
+                            onClick={() => handleEditClick(course)}
+                          >
+                            Edit
+                          </button>
+
+                          {/* Admin-only delete */}
+                          {user.role === "admin" && (
+                            <button
+                              className="btn btnSoft"
+                              type="button"
+                              onClick={() => handleDeleteCourse(course._id)}
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {user.role === "learner" && (
+                        <button
+                          className="btn btnPrimary"
+                          type="button"
+                          onClick={() => requestCourseAccess(course._id)}
+                        >
+                          Request Access
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT: Admin/Faculty panels */}
+          <div style={{ display: "grid", gap: 14 }}>
+            {(user.role === "admin" || user.role === "faculty") && (
+              <div className="card">
+                <div className="cardHead">
+                  <div>
+                    <h3 className="cardTitle">Access Requests</h3>
+                    <p className="cardSub">Approve or deny learner requests.</p>
+                  </div>
+                  <button className="btn btnSoft" type="button" onClick={fetchAccessRequests}>
+                    Refresh
                   </button>
                 </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+
+                {requestsMessage && <p className="smallMuted">{requestsMessage}</p>}
+
+                {accessRequests.length === 0 ? (
+                  <p className="smallMuted" style={{ marginTop: 12 }}>
+                    No pending requests.
+                  </p>
+                ) : (
+                  <ul className="reqList">
+                    {accessRequests.map((r) => (
+                      <li key={r._id} className="reqItem">
+                        <div className="reqTop">
+                          <div>
+                            <div className="reqCourse">{r.course?.title || "Course"}</div>
+                            <div className="reqMeta">
+                              Learner: {r.learner?.name} ({r.learner?.email})
+                              <br />
+                              Requested: {new Date(r.createdAt).toLocaleString()}
+                            </div>
+                          </div>
+                          <span className="pillBadge">pending</span>
+                        </div>
+
+                        <div className="reqActions">
+                          <button
+                            className="btn btnPrimary"
+                            type="button"
+                            onClick={() => updateAccessRequest(r._id, "approved")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            className="btn btnSoft"
+                            type="button"
+                            onClick={() => updateAccessRequest(r._id, "denied")}
+                          >
+                            Deny
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* ✅ SINGLE (non-duplicated) Course Form Card */}
+            {(user.role === "admin" || user.role === "faculty") && (
+              <div className="card">
+                <div className="cardHead">
+                  <div>
+                    <h3 className="cardTitle">
+                      {editingCourseId
+                        ? "Edit Course"
+                        : user.role === "admin"
+                        ? "Create Course"
+                        : "Edit Course"}
+                    </h3>
+
+                    <p className="cardSub">
+                      {user.role === "admin"
+                        ? editingCourseId
+                          ? "Update existing course details."
+                          : "Create a new course and publish when ready."
+                        : editingCourseId
+                        ? "Update course details."
+                        : "Click Edit on a course to begin."}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="divider" />
+
+                {/* FACULTY: only show form when editing */}
+                {user.role === "faculty" && !editingCourseId ? (
+                  <p className="smallMuted">Select a course and click “Edit” to update it.</p>
+                ) : (
+                  <form onSubmit={handleCreateOrUpdateCourse} className="formGrid">
+                    <div className="fieldGroup">
+                      <div className="fieldLabel">Course Title</div>
+                      <input
+                        className="field"
+                        type="text"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="fieldGroup">
+                      <div className="fieldLabel">Description</div>
+                      <textarea
+                        className="field"
+                        rows={4}
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="fieldGroup">
+                      <div className="fieldLabel">Instructor</div>
+                      <input
+                        className="field"
+                        type="text"
+                        value={instructor}
+                        onChange={(e) => setInstructor(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="fieldGroup">
+                      <div className="fieldLabel">Status</div>
+                      <select
+                        className="field"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value)}
+                      >
+                        <option value="draft">Draft</option>
+                        <option value="published">Published</option>
+                      </select>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                      <button
+                        className="btn btnDark"
+                        type="submit"
+                        disabled={user.role === "faculty" && !editingCourseId}
+                      >
+                        {editingCourseId ? "Update Course" : "Create Course"}
+                      </button>
+
+                      {editingCourseId && (
+                        <button className="btn btnSoft" type="button" onClick={handleCancelEdit}>
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+
+                    <p className="smallMuted">
+                      {user.role === "faculty"
+                        ? "Faculty can update courses but cannot create or delete."
+                        : "Tip: keep courses as Draft until they’re ready for learners."}
+                    </p>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
-  </div>
-);
+  );
 }
 
 export default App;
